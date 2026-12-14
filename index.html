@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gestão da Empresa - Estoque, Financeiro e Recibos</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="topo-header nao-imprimir">
+        <h1 id="titulo-sistema">Gestão da Empresa</h1>
+        <div class="acoes-backup">
+          <button
+            type="button"
+            class="btn-secundario"
+            onclick="exportarBackup()"
+          >
+            Salvar Backup
+          </button>
+          <button
+            type="button"
+            class="btn-secundario"
+            onclick="document.getElementById('input-restaurar').click()"
+          >
+            Restaurar
+          </button>
+          <input
+            type="file"
+            id="input-restaurar"
+            accept=".json"
+            class="oculto"
+            onchange="restaurarBackup(event)"
+          />
+        </div>
+      </div>
+
+      <!-- Menu de Abas -->
+      <div class="abas nao-imprimir">
+        <button
+          type="button"
+          id="btn-aba-estoque"
+          class="aba-btn ativa"
+          onclick="trocarAba('estoque')"
+        >
+          Controle de Estoque
+        </button>
+        <button
+          type="button"
+          id="btn-aba-financeiro"
+          class="aba-btn"
+          onclick="trocarAba('financeiro')"
+        >
+          Receitas e Despesas
+        </button>
+        <button
+          type="button"
+          id="btn-aba-documentos"
+          class="aba-btn"
+          onclick="trocarAba('documentos')"
+        >
+          Recibo / Orçamento
+        </button>
+      </div>
+
+      <!-- ==================== ABA 1: ESTOQUE ==================== -->
+      <div id="secao-estoque" class="secao">
+        <div class="resumo-financeiro">
+          <div class="card-resumo">
+            <span>Custo em Estoque</span>
+            <strong id="estoque-custo-total" style="color: #334155"
+              >R$ 0,00</strong
+            >
+          </div>
+          <div class="card-resumo">
+            <span>Potencial de Venda</span>
+            <strong id="estoque-venda-total" style="color: #2563eb"
+              >R$ 0,00</strong
+            >
+          </div>
+          <div class="card-resumo receita-box">
+            <span>Lucro Projetado</span>
+            <strong id="estoque-lucro-total">R$ 0,00</strong>
+          </div>
+        </div>
+
+        <form id="form-movimentacao" class="card">
+          <div class="linha">
+            <div class="campo" style="flex: 2">
+              <label for="produto">Nome do Produto</label>
+              <input
+                type="text"
+                id="produto"
+                list="lista-produtos-sugestao"
+                placeholder="Ex: Teclado USB"
+                oninput="preencherPrecosExistentes()"
+                required
+              />
+              <datalist id="lista-produtos-sugestao"></datalist>
+            </div>
+
+            <div class="campo">
+              <label for="tipo">Movimentação</label>
+              <select id="tipo">
+                <option value="entrada">Entrada / Compra (+)</option>
+                <option value="saida">Saída / Venda (-)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="linha">
+            <div class="campo">
+              <label for="quantidade">Quantidade</label>
+              <input type="number" id="quantidade" min="1" value="1" required />
+            </div>
+
+            <div class="campo">
+              <label for="preco-custo">Preço Custo (R$)</label>
+              <input
+                type="number"
+                id="preco-custo"
+                step="0.01"
+                min="0"
+                placeholder="0,00"
+              />
+            </div>
+
+            <div class="campo">
+              <label for="preco-venda">Preço Venda (R$)</label>
+              <input
+                type="number"
+                id="preco-venda"
+                step="0.01"
+                min="0"
+                placeholder="0,00"
+              />
+            </div>
+          </div>
+
+          <div class="linha-integracao">
+            <label class="checkbox-linha">
+              <input type="checkbox" id="integrar-financeiro" checked />
+              Lançar no Financeiro como:
+            </label>
+            <select id="status-estoque-fin" class="select-compacto">
+              <option value="pago">Pago / Recebido à vista</option>
+              <option value="pendente">Pendente (A Prazo)</option>
+            </select>
+          </div>
+
+          <button type="submit">Registrar Movimentação</button>
+        </form>
+
+        <div class="card">
+          <div class="cabecalho-card">
+            <h2>Saldo e Margem em Estoque</h2>
+            <button
+              type="button"
+              class="btn-exportar"
+              onclick="exportarEstoqueCSV()"
+            >
+              Exportar Excel (CSV)
+            </button>
+          </div>
+
+          <input
+            type="text"
+            id="busca-estoque"
+            class="barra-busca"
+            placeholder="Buscar produto pelo nome..."
+            oninput="atualizarTelaEstoque()"
+          />
+
+          <div class="tabela-responsiva">
+            <table>
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th>Qtd.</th>
+                  <th>Custo / Venda</th>
+                  <th>Margem</th>
+                  <th>Status</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody id="tabela-estoque"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Histórico de Estoque</h2>
+          <ul id="lista-historico"></ul>
+        </div>
+      </div>
+
+      <!-- ==================== ABA 2: FINANCEIRO ==================== -->
+      <div id="secao-financeiro" class="secao oculto">
+        <div id="banner-alertas" class="banner-alerta oculto"></div>
+
+        <div class="card filtro-mes-box">
+          <div class="grupo-filtro">
+            <label for="filtro-mes">Mês (Venc.):</label>
+            <input
+              type="month"
+              id="filtro-mes"
+              onchange="atualizarTelaFinanceiro()"
+            />
+          </div>
+
+          <div class="grupo-filtro">
+            <label for="filtro-status">Situação:</label>
+            <select id="filtro-status" onchange="atualizarTelaFinanceiro()">
+              <option value="todos">Todos os lançamentos</option>
+              <option value="pendente">Apenas Pendentes</option>
+              <option value="atrasado">Apenas Atrasados</option>
+              <option value="pago">Apenas Pagos</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            class="btn-secundario"
+            onclick="limparFiltrosFinanceiro()"
+          >
+            Limpar Filtros
+          </button>
+        </div>
+
+        <div class="resumo-financeiro">
+          <div class="card-resumo receita-box">
+            <span>Receitas Pagas</span>
+            <strong id="total-receitas">R$ 0,00</strong>
+          </div>
+          <div class="card-resumo despesa-box">
+            <span>Despesas Pagas</span>
+            <strong id="total-despesas">R$ 0,00</strong>
+          </div>
+          <div class="card-resumo saldo-box">
+            <span>Saldo em Caixa (Real)</span>
+            <strong id="saldo-financeiro">R$ 0,00</strong>
+          </div>
+        </div>
+
+        <div class="resumo-pendentes">
+          <div class="card-pendente receber-pendente">
+            <span>A Receber (Pendente)</span>
+            <strong id="total-a-receber">R$ 0,00</strong>
+          </div>
+          <div class="card-pendente pagar-pendente">
+            <span>A Pagar (Pendente)</span>
+            <strong id="total-a-pagar">R$ 0,00</strong>
+          </div>
+        </div>
+
+        <div class="grade-graficos">
+          <div class="card card-grafico">
+            <h2>Receitas x Despesas (Pagos)</h2>
+            <canvas id="grafico-barras" width="300" height="200"></canvas>
+          </div>
+          <div class="card card-grafico">
+            <h2>Despesas por Categoria</h2>
+            <div class="area-rosca">
+              <canvas id="grafico-rosca" width="160" height="160"></canvas>
+              <div id="legenda-rosca" class="legenda-rosca"></div>
+            </div>
+          </div>
+        </div>
+
+        <form id="form-financeiro" class="card">
+          <div class="linha">
+            <div class="campo" style="flex: 2">
+              <label for="descricao-fin">Descrição</label>
+              <input
+                type="text"
+                id="descricao-fin"
+                placeholder="Ex: Venda balcão / Boleto Fornecedor"
+                required
+              />
+            </div>
+
+            <div class="campo">
+              <label for="categoria-fin">Categoria</label>
+              <select id="categoria-fin">
+                <option value="Vendas">Vendas</option>
+                <option value="Fornecedores">Fornecedores</option>
+                <option value="Despesas Fixas">Despesas Fixas</option>
+                <option value="Impostos">Impostos</option>
+                <option value="Outros">Outros</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="linha">
+            <div class="campo">
+              <label for="tipo-fin">Tipo</label>
+              <select id="tipo-fin">
+                <option value="receita">Receita (+)</option>
+                <option value="despesa">Despesa (-)</option>
+              </select>
+            </div>
+
+            <div class="campo">
+              <label for="valor-fin">Valor (R$)</label>
+              <input
+                type="number"
+                id="valor-fin"
+                step="0.01"
+                min="0.01"
+                placeholder="0,00"
+                required
+              />
+            </div>
+
+            <div class="campo">
+              <label for="data-fin">Vencimento / Data</label>
+              <input type="date" id="data-fin" required />
+            </div>
+
+            <div class="campo">
+              <label for="status-fin">Situação</label>
+              <select id="status-fin">
+                <option value="pago">Pago / Recebido</option>
+                <option value="pendente">Pendente</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit">Lançar no Caixa</button>
+        </form>
+
+        <div class="card">
+          <div class="cabecalho-card">
+            <h2>Lançamentos Financeiros</h2>
+            <button
+              type="button"
+              class="btn-exportar"
+              onclick="exportarFinanceiroCSV()"
+            >
+              Exportar Excel (CSV)
+            </button>
+          </div>
+
+          <div class="tabela-responsiva">
+            <table>
+              <thead>
+                <tr>
+                  <th>Vencimento</th>
+                  <th>Descrição</th>
+                  <th>Situação / Alerta</th>
+                  <th>Valor</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tabela-financeiro"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== ABA 3: RECIBO E ORÇAMENTO (PDF) ==================== -->
+      <div id="secao-documentos" class="secao oculto">
+        <div class="card nao-imprimir">
+          <div class="cabecalho-card">
+            <h2>Dados da Sua Empresa (Cabeçalho do PDF)</h2>
+            <button
+              type="button"
+              class="btn-secundario"
+              onclick="salvarDadosEmpresa()"
+            >
+              Salvar Dados da Loja
+            </button>
+          </div>
+
+          <div class="linha">
+            <div class="campo" style="flex: 2">
+              <label for="emp-nome">Nome da Empresa / Loja</label>
+              <input
+                type="text"
+                id="emp-nome"
+                placeholder="Ex: Silva Comércio e Serviços"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+            <div class="campo">
+              <label for="emp-doc">CNPJ / CPF</label>
+              <input
+                type="text"
+                id="emp-doc"
+                placeholder="00.000.000/0001-00"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+          </div>
+
+          <div class="linha">
+            <div class="campo">
+              <label for="emp-tel">Telefone / WhatsApp</label>
+              <input
+                type="text"
+                id="emp-tel"
+                placeholder="(48) 99999-9999"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+            <div class="campo" style="flex: 2">
+              <label for="emp-end">Endereço / Cidade</label>
+              <input
+                type="text"
+                id="emp-end"
+                placeholder="Rua Central, 123 - Centro"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="card nao-imprimir">
+          <h2>Montar Recibo ou Orçamento</h2>
+          <div class="linha" style="margin-top: 12px">
+            <div class="campo">
+              <label for="doc-tipo">Tipo de Documento</label>
+              <select id="doc-tipo" onchange="atualizarPreviewDocumento()">
+                <option value="RECIBO DE PAGAMENTO">Recibo de Pagamento</option>
+                <option value="ORÇAMENTO COMERCIAL">Orçamento Comercial</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="doc-numero">Nº Documento</label>
+              <input
+                type="text"
+                id="doc-numero"
+                value="0001"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+            <div class="campo">
+              <label for="doc-pagamento">Forma de Pagamento</label>
+              <select id="doc-pagamento" onchange="atualizarPreviewDocumento()">
+                <option value="Pix">Pix</option>
+                <option value="Dinheiro">Dinheiro</option>
+                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                <option value="Cartão de Débito">Cartão de Débito</option>
+                <option value="Boleto / Transferência">
+                  Boleto / Transferência
+                </option>
+                <option value="A Combinar">A Combinar</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="linha">
+            <div class="campo" style="flex: 2">
+              <label for="doc-cliente">Nome do Cliente</label>
+              <input
+                type="text"
+                id="doc-cliente"
+                placeholder="Ex: João da Silva"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+            <div class="campo">
+              <label for="doc-cliente-doc"
+                >CPF / CNPJ ou Telefone do Cliente</label
+              >
+              <input
+                type="text"
+                id="doc-cliente-doc"
+                placeholder="Opcional"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+          </div>
+
+          <div class="box-adicionar-item">
+            <label>Adicionar Produto ou Serviço:</label>
+            <div class="linha" style="margin-top: 6px">
+              <div class="campo" style="flex: 2; margin-bottom: 0">
+                <input
+                  type="text"
+                  id="doc-item-desc"
+                  list="lista-produtos-sugestao"
+                  placeholder="Digite ou escolha do estoque..."
+                  oninput="preencherPrecoItemDoc()"
+                />
+              </div>
+              <div class="campo" style="max-width: 90px; margin-bottom: 0">
+                <input
+                  type="number"
+                  id="doc-item-qtd"
+                  min="1"
+                  value="1"
+                  placeholder="Qtd"
+                />
+              </div>
+              <div class="campo" style="max-width: 130px; margin-bottom: 0">
+                <input
+                  type="number"
+                  id="doc-item-valor"
+                  step="0.01"
+                  min="0"
+                  placeholder="Valor Unit."
+                />
+              </div>
+              <button
+                type="button"
+                class="btn-add-item"
+                onclick="adicionarItemDocumento()"
+              >
+                + Incluir
+              </button>
+            </div>
+          </div>
+
+          <div class="linha" style="margin-top: 12px">
+            <div class="campo">
+              <label for="doc-desconto">Desconto (R$)</label>
+              <input
+                type="number"
+                id="doc-desconto"
+                step="0.01"
+                min="0"
+                value="0"
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+            <div class="campo" style="flex: 2">
+              <label for="doc-obs">Observações / Validade do Orçamento</label>
+              <input
+                type="text"
+                id="doc-obs"
+                placeholder="Ex: Orçamento válido por 7 dias. Garantia de 90 dias."
+                oninput="atualizarPreviewDocumento()"
+              />
+            </div>
+          </div>
+
+          <div class="linha-integracao" style="margin-top: 12px">
+            <label class="checkbox-linha">
+              <input
+                type="checkbox"
+                id="doc-baixar-estoque"
+                onchange="marcarDocumentoComoPendenteDeRegistro()"
+              />
+              Dar baixa no estoque ao emitir
+            </label>
+
+            <label class="checkbox-linha">
+              <input
+                type="checkbox"
+                id="doc-lancar-financeiro"
+                onchange="marcarDocumentoComoPendenteDeRegistro()"
+              />
+              Lançar no financeiro como:
+            </label>
+
+            <select
+              id="doc-status-financeiro"
+              class="select-compacto"
+              onchange="marcarDocumentoComoPendenteDeRegistro()"
+            >
+              <option value="pago">Recebido / Pago</option>
+              <option value="pendente">Pendente (A Receber)</option>
+            </select>
+          </div>
+
+          <div class="acoes-documento">
+            <button
+              type="button"
+              class="btn-exportar"
+              onclick="registrarDocumentoEstoqueFinanceiro()"
+            >
+              Registrar Estoque / Caixa
+            </button>
+            <button
+              type="button"
+              class="btn-imprimir"
+              onclick="imprimirDocumentoPDF()"
+            >
+              Imprimir / Salvar em PDF
+            </button>
+            <button
+              type="button"
+              class="btn-secundario"
+              onclick="limparDocumento()"
+            >
+              Limpar Campos
+            </button>
+          </div>
+        </div>
+
+        <!-- FOLHA DE VISUALIZAÇÃO DO RECIBO / ORÇAMENTO -->
+        <div id="folha-impressao" class="folha-documento">
+          <div class="doc-cabecalho">
+            <div>
+              <h2 id="prev-emp-nome">Sua Empresa Ltda</h2>
+              <p id="prev-emp-detalhes" class="doc-subtexto">
+                Configure os dados da sua empresa acima
+              </p>
+            </div>
+            <div class="doc-titulo-box">
+              <span id="prev-doc-tipo" class="doc-badge-titulo"
+                >RECIBO DE PAGAMENTO</span
+              >
+              <strong id="prev-doc-num">Nº 0001</strong>
+              <small id="prev-doc-data"></small>
+            </div>
+          </div>
+
+          <div class="doc-cliente-box">
+            <div>
+              <strong>Cliente:</strong>
+              <span id="prev-cliente">Consumidor Final</span>
+            </div>
+            <div id="prev-cliente-doc-linha" class="oculto">
+              <strong>Doc / Contato:</strong>
+              <span id="prev-cliente-doc"></span>
+            </div>
+            <div>
+              <strong>Forma de Pagamento:</strong>
+              <span id="prev-pagamento">Pix</span>
+            </div>
+          </div>
+
+          <div class="tabela-responsiva">
+            <table class="doc-tabela">
+              <thead>
+                <tr>
+                  <th>Descrição do Produto / Serviço</th>
+                  <th style="text-align: center">Qtd.</th>
+                  <th style="text-align: right">Unitário</th>
+                  <th style="text-align: right">Subtotal</th>
+                  <th class="nao-imprimir" style="text-align: center">
+                    Remover
+                  </th>
+                </tr>
+              </thead>
+              <tbody id="prev-tabela-itens">
+                <tr>
+                  <td
+                    colspan="5"
+                    style="text-align: center; color: #94a3b8; padding: 16px"
+                  >
+                    Nenhum item adicionado ainda.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="doc-totais">
+            <div id="prev-linha-desconto" class="oculto">
+              <span>Desconto:</span>
+              <span id="prev-desconto">- R$ 0,00</span>
+            </div>
+            <div class="doc-total-final">
+              <span>VALOR TOTAL:</span>
+              <strong id="prev-total">R$ 0,00</strong>
+            </div>
+          </div>
+
+          <p id="prev-texto-declaracao" class="doc-declaracao"></p>
+          <p id="prev-obs" class="doc-obs"></p>
+
+          <div class="doc-assinatura">
+            <div class="linha-assinatura"></div>
+            <span id="prev-assinatura-nome">Assinatura do Responsável</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
